@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-project_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+project_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 case "$(uname -m)" in
   aarch64|arm64) target_arch=arm64 ;;
   x86_64|amd64) target_arch=amd64 ;;
