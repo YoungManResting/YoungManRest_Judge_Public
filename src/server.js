@@ -2,15 +2,25 @@ import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { availableParallelism, freemem, tmpdir } from "node:os";
 import { join } from "node:path";
 
-const SOURCE_LIMIT = 64 * 1024;
-const INPUT_LIMIT = 32 * 1024;
-const BODY_LIMIT = SOURCE_LIMIT + INPUT_LIMIT + 4096;
+const SOURCE_LIMIT = 256 * 1024;
+const INPUT_LIMIT = 256 * 1024;
+// JSON can expand control characters to six bytes (for example, "\u0000").
+const BODY_LIMIT = (SOURCE_LIMIT + INPUT_LIMIT) * 6 + 4096;
 const OUTPUT_LIMIT = 64 * 1024;
 const PYTHON_TIMEOUT_MS = 4_000;
 const JAVA_TIMEOUT_MS = 14_000;
+const EXECUTION_MEMORY_RESERVATION_BYTES = 768 * 1024 * 1024;
+const HOST_MEMORY_RESERVATION_BYTES = 1024 * 1024 * 1024;
+
+function optionalPositiveInteger(name) {
+  const value = process.env[name];
+  if (value === undefined || value === "") return 0;
+  if (!/^[1-9]\d*$/.test(value)) throw new Error(`${name} must be a positive integer`);
+  return Number.parseInt(value, 10);
+}
 
 const config = {
   token: process.env.JUDGE_TOKEN ?? "",
@@ -20,9 +30,28 @@ const config = {
   docker: process.env.JUDGE_DOCKER_BIN ?? "docker",
   pythonImage: process.env.JUDGE_PYTHON_IMAGE ?? "rested-judge-pypy:7.3.9",
   javaImage: process.env.JUDGE_JAVA_IMAGE ?? "rested-judge-java:8u492-b09",
+  maxConcurrentExecutions: optionalPositiveInteger("JUDGE_MAX_CONCURRENT_EXECUTIONS"),
 };
 
-let busy = false;
+let activeExecutions = 0;
+
+function availableMemoryBytes() {
+  const available = typeof process.availableMemory === "function"
+    ? process.availableMemory()
+    : freemem();
+  return Number.isFinite(available) && available > 0 ? available : freemem();
+}
+
+function executionCapacity({ cpuCount = availableParallelism(), freeMemoryBytes = availableMemoryBytes() } = {}) {
+  const cpuSlots = Math.max(1, cpuCount);
+  const memorySlots = Math.floor(
+    Math.max(0, freeMemoryBytes - HOST_MEMORY_RESERVATION_BYTES) / EXECUTION_MEMORY_RESERVATION_BYTES,
+  );
+  const automaticCapacity = Math.min(cpuSlots, memorySlots);
+  return config.maxConcurrentExecutions > 0
+    ? Math.min(automaticCapacity, config.maxConcurrentExecutions)
+    : automaticCapacity;
+}
 
 function sendJson(response, statusCode, body) {
   const payload = JSON.stringify(body);
@@ -59,8 +88,8 @@ async function readJson(request) {
 
 function validate(body) {
   if (!body || !["JAVA", "PYTHON"].includes(body.language)) return "language must be JAVA or PYTHON";
-  if (typeof body.sourceCode !== "string" || Buffer.byteLength(body.sourceCode) > SOURCE_LIMIT) return "sourceCode is required and must be at most 64 KiB";
-  if (typeof body.standardInput !== "string" || Buffer.byteLength(body.standardInput) > INPUT_LIMIT) return "standardInput is required and must be at most 32 KiB";
+  if (typeof body.sourceCode !== "string" || Buffer.byteLength(body.sourceCode) > SOURCE_LIMIT) return "sourceCode is required and must be at most 256 KiB";
+  if (typeof body.standardInput !== "string" || Buffer.byteLength(body.standardInput) > INPUT_LIMIT) return "standardInput is required and must be at most 256 KiB";
   return null;
 }
 
@@ -197,12 +226,20 @@ async function execute(body) {
 }
 
 export const server = createServer(async (request, response) => {
-  if (request.method === "GET" && request.url === "/health") return sendJson(response, 200, { status: "ok" });
+  if (request.method === "GET" && request.url === "/health") {
+    return sendJson(response, 200, {
+      status: "ok",
+      activeExecutions,
+      maxConcurrentExecutions: executionCapacity(),
+    });
+  }
   if (request.method !== "POST" || request.url !== "/execute") return sendJson(response, 404, { message: "Not found" });
   if (!authorized(request.headers.authorization)) return sendJson(response, 401, { message: "Unauthorized" });
-  if (busy) return sendJson(response, 429, { message: "실행 서버가 사용 중입니다. 잠시 후 다시 시도해주세요." });
+  if (activeExecutions >= executionCapacity()) {
+    return sendJson(response, 429, { message: "채점 서버가 현재 처리 가능한 실행 수에 도달했습니다. 잠시 후 다시 시도해주세요." });
+  }
 
-  busy = true;
+  activeExecutions += 1;
   try {
     const body = await readJson(request);
     const validationError = validate(body);
@@ -212,7 +249,7 @@ export const server = createServer(async (request, response) => {
     const statusCode = Number.isInteger(error?.statusCode) ? error.statusCode : 500;
     return sendJson(response, statusCode, { message: statusCode < 500 ? error.message : "코드를 실행하지 못했습니다. 잠시 후 다시 시도해주세요." });
   } finally {
-    busy = false;
+    activeExecutions -= 1;
   }
 });
 
@@ -226,4 +263,14 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   });
 }
 
-export const internals = { javaClassName, sanitizeOutput, validate };
+export const internals = {
+  BODY_LIMIT,
+  EXECUTION_MEMORY_RESERVATION_BYTES,
+  HOST_MEMORY_RESERVATION_BYTES,
+  INPUT_LIMIT,
+  SOURCE_LIMIT,
+  executionCapacity,
+  javaClassName,
+  sanitizeOutput,
+  validate,
+};

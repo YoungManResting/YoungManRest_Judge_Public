@@ -34,4 +34,4 @@ Java의 `public class` 이름은 안전한 정규식으로 찾아 같은 이름�
 
 `JUDGE_TOKEN`은 `/etc/rested/judge-runner.env` 같은 권한 제한 파일에 저장하고 소스 저장소나 프로젝트 `.env`에 커밋하지 않습니다. 런타임 이미지는 PyPy 다운로드 SHA-256, Debian과 Temurin 멀티아키텍처 digest를 고정합니다. Java 보안 패치 버전을 올릴 때 Temurin 태그와 digest를 함께 갱신하고 이미지를 다시 빌드해야 합니다.
 
-컨테이너는 네트워크 없음, 읽기 전용 루트, capability 전체 제거, no-new-privileges, 비루트 사용자, CPU 1개, 메모리 512 MiB, PID 64개, 제한된 tmpfs로 실행됩니다. 게이트웨이는 한 번에 한 실행만 허용하며 초과 요청은 429를 반환합니다. 사용자 응답에는 Docker 오류, 컨테이너 ID, 호스트 경로를 노출하지 않습니다.
+컨테이너는 네트워크 없음, 읽기 전용 루트, capability 전체 제거, no-new-privileges, 비루트 사용자, CPU 1개, 메모리 512 MiB, PID 64개, 제한된 tmpfs로 실행됩니다. 게이트웨이는 Node가 보고하는 가용 CPU 수와 남은 메모리에서 호스트용 1 GiB 및 실행당 768 MiB를 예약해 동시 실행 수를 매 요청 계산합니다. `JUDGE_MAX_CONCURRENT_EXECUTIONS`에 양수를 설정하면 이 자동 상한을 더 낮출 수 있습니다. 여유 슬롯이 없으면 요청을 쌓지 않고 429를 반환합니다. 사용자 응답에는 Docker 오류, 컨테이너 ID, 호스트 경로를 노출하지 않습니다.
