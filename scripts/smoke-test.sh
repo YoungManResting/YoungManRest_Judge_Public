@@ -27,6 +27,27 @@ max_payload=$(node -e '
 ')
 request SUCCESS "$max_payload"
 
+health=$(curl -fsS "$base_url/health")
+max_concurrent=$(printf '%s' "$health" | sed -n 's/.*"maxConcurrentExecutions":\([0-9][0-9]*\).*/\1/p')
+test -n "$max_concurrent"
+test "$max_concurrent" -gt 0
+
+if [ "$max_concurrent" -gt 1 ]; then
+  parallel_dir=$(mktemp -d /tmp/rested-judge-parallel.XXXXXX)
+  parallel_request='{"language":"PYTHON","sourceCode":"import time; time.sleep(1)","standardInput":""}'
+  for index in 1 2; do
+    (
+      curl -fsS -H "Authorization: Bearer $JUDGE_TOKEN" -H 'Content-Type: application/json' \
+        -d "$parallel_request" "$base_url/execute" > "$parallel_dir/$index"
+    ) &
+  done
+  wait
+  grep -q '"status":"SUCCESS"' "$parallel_dir/1"
+  grep -q '"status":"SUCCESS"' "$parallel_dir/2"
+  find "$parallel_dir" -depth -delete
+  printf 'parallel execution: ok\n'
+fi
+
 status=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer wrong' -H 'Content-Type: application/json' -d '{"language":"PYTHON","sourceCode":"print(1)","standardInput":""}' "$base_url/execute")
 test "$status" = 401
 printf 'auth: ok\n'
