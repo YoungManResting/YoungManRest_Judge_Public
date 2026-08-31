@@ -18,6 +18,15 @@ request SUCCESS '{"language":"JAVA","sourceCode":"public class BinarySearch { pu
 request COMPILE_ERROR '{"language":"JAVA","sourceCode":"public class Main { public static void main(String[] a) { nope } }","standardInput":""}'
 request TIME_LIMIT_EXCEEDED '{"language":"PYTHON","sourceCode":"while True: pass","standardInput":""}'
 
+max_payload=$(node -e '
+  const limit = 256 * 1024;
+  const prefix = "input()\\n#";
+  const sourceCode = prefix + "x".repeat(limit - Buffer.byteLength(prefix));
+  const standardInput = "x".repeat(limit - 1) + "\\n";
+  process.stdout.write(JSON.stringify({ language: "PYTHON", sourceCode, standardInput }));
+')
+request SUCCESS "$max_payload"
+
 status=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer wrong' -H 'Content-Type: application/json' -d '{"language":"PYTHON","sourceCode":"print(1)","standardInput":""}' "$base_url/execute")
 test "$status" = 401
 printf 'auth: ok\n'
