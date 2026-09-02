@@ -2,8 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { internals } from "../src/server.js";
 
-test("extracts a safe Java public class name", () => {
+test("extracts a safe Java class name with or without public", () => {
   assert.equal(internals.javaClassName("public final class BinarySearch {}"), "BinarySearch");
+  assert.equal(internals.javaClassName("class Solution {}"), "Solution");
+  assert.equal(internals.javaClassName("final class PackagePrivateSolution {}"), "PackagePrivateSolution");
   assert.equal(internals.javaClassName("class Main {}"), "Main");
 });
 
