@@ -94,7 +94,7 @@ function validate(body) {
 }
 
 function javaClassName(source) {
-  const match = source.match(/\bpublic\s+(?:(?:abstract|final|strictfp)\s+)*class\s+([A-Za-z_$][A-Za-z0-9_$]*)\b/);
+  const match = source.match(/\b(?:(?:public|protected|private|abstract|final|strictfp|static)\s+)*class\s+([A-Za-z_$][A-Za-z0-9_$]*)\b/);
   return match?.[1] ?? "Main";
 }
 
