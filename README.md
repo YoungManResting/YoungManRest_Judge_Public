@@ -28,9 +28,9 @@ API는 `POST /execute`이며 `Authorization: Bearer <JUDGE_TOKEN>`과 아래 JSO
 
 Java의 `public class` 이름은 안전한 정규식으로 찾아 같은 이름의 `.java` 파일로 실행합니다. `public class`가 없으면 `Main`을 사용합니다.
 
-## OCI 운영
+## 실행 환경
 
-운영에서는 Docker에 gVisor의 `runsc` 런타임을 먼저 등록하고 `JUDGE_RUNTIME=runsc`를 사용합니다. `deploy/rested-judge-runner.service`는 서비스 예시입니다. 서비스는 루프백에만 바인딩되므로 기존 백엔드에서 접근시키려면 mTLS 리버스 프록시 또는 사설 터널을 둡니다. 공인 인터넷에 포트를 직접 열지 않습니다.
+운영에서는 Docker에 gVisor의 `runsc` 런타임을 먼저 등록하고 `JUDGE_RUNTIME=runsc`를 사용합니다. 서비스는 루프백에만 바인딩되므로 기존 백엔드에서 접근시키려면 mTLS 리버스 프록시 또는 사설 터널을 둡니다. 공인 인터넷에 포트를 직접 열지 않습니다.
 
 `JUDGE_TOKEN`은 `/etc/rested/judge-runner.env` 같은 권한 제한 파일에 저장하고 소스 저장소나 프로젝트 `.env`에 커밋하지 않습니다. 런타임 이미지는 PyPy 다운로드 SHA-256, Debian과 Temurin 멀티아키텍처 digest를 고정합니다. Java 보안 패치 버전을 올릴 때 Temurin 태그와 digest를 함께 갱신하고 이미지를 다시 빌드해야 합니다.
 
